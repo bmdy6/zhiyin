@@ -21,7 +21,7 @@ from zhiyin.context_metadata import (
 from zhiyin.context_metadata import SCHEMA as CONTEXT_SCHEMA
 from zhiyin.local import PrivateFiles
 
-EXPORT = Path.home() / "Documents/knowledge-mcp/private/微信聊天"
+EXPORT = Path.home() / "Documents/知识库/private/微信聊天"
 RELATIONSHIPS = ("家人", "朋友", "同事", "办事", "未分类", "其他", "群聊")
 LEGACY_RELATIONSHIP = "陌生人或办事"
 CHAT_TIMEZONE = timezone(timedelta(hours=8))

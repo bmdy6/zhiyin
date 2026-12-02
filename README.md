@@ -4,7 +4,7 @@
 
 ## 安装与导入
 
-**第 0 步：导出微信记录。** 知音不读微信数据库，也不碰密钥。先用 [wechat-mac-export](https://github.com/bmdy6/wechat-mac-export) 在本机导出（macOS 微信 4.2.0）。它的 `export` 输出目录可以直接交给 `import_wechat --source`；已经用它维护知识目录的，用默认路径即可。用别的工具导出时，按 [导出格式](docs/导出格式.md) 准备文件。
+**第 0 步：导出微信记录。** 默认查询只读取已导入的本地索引。本仓库已内置原 `wechat-mac-export` 的离线导出命令（`.venv/bin/wechat-mac-export`）与 Agent 技能（[skills/wechat-mac-export](skills/wechat-mac-export/SKILL.md)），可在提供已有授权主密钥的前提下离线校验并导出 macOS 微信 4.2.0 副本；导出结果可直接交给 `import_wechat --source` 或通过知识库增量更新脚本维护。用别的工具导出时，按 [导出格式](docs/导出格式.md) 准备文件。已有本机导出配置时，也可显式开启下述 MCP 刷新工具。
 
 需要 Python 3.11+ 和 uv。在仓库根目录执行：
 
@@ -16,7 +16,7 @@ uv run --locked --offline zhiyin import_wechat --prepare-search
 uv run --locked --offline zhiyin tone_profile
 ```
 
-- `import_wechat` 默认从 `~/Documents/knowledge-mcp/private/微信聊天/` 读取 `导出清单.json` 和清单指定的各会话 `chat.jsonl`。可以用 `--source` 指定同一格式的其他导出。导入按会话 ID、时间、方向、类型、内容和同秒重复次数识别消息。导出没有数据库消息 ID，同一份或扩充后的快照可重复导入。同一秒内两份独立截取的完全相同内容无法区分。
+- `import_wechat` 默认从 `~/Documents/知识库/private/微信聊天/` 读取 `导出清单.json` 和清单指定的各会话 `chat.jsonl`。可以用 `--source` 指定同一格式的其他导出。导入按会话 ID、时间、方向、类型、内容和同秒重复次数识别消息。导出没有数据库消息 ID，同一份或扩充后的快照可重复导入。同一秒内两份独立截取的完全相同内容无法区分。
 - 回复对关联六小时内上一条对方消息。区分同秒顺序。可读文本包括普通文本和引用回复的本次正文。`--prepare-search` 额外在本机预计算向量；省略时由首次检索计算。两种方式均沿用本地 BGE 编码器。
 - `tone_profile` 生成 `~/.zhiyin/口吻.md`，统计发出的有效消息、文本长度、单条与连发、标点、语气词、表情和常用词，并按关系保留短句例子。终端只显示统计。口吻文件可在导入新数据或修改关系分组后重建。
 - 存储目录 `~/.zhiyin/` 的权限为 0700，生成文件为 0600。首次使用时从存在的 `~/.chat-twin/` 复制旧文件，保留原目录，已有目标文件优先。旧命令 `chat-twin` 和 `chat-twin-mcp` 仍可调用，会在 stderr 提示更名。
@@ -230,7 +230,17 @@ uv run python -m compileall -q scripts
 
 第1轮返工已随 PR #2 合并。第2轮开头按 Issue 当前状态修正两条遗留：`qs-c-3386` 去掉末尾「（坚持目送）」后保留；`qs-c-3044` 改判 vulgar。保留788条、删除649条，其余1435条不变。原始模型审计不改写，规则判定和 REPORT 已同步。
 
-### 按需读取群聊
+### 刷新最新微信记录
+
+在知音状态目录的 `config.toml` 顶层设置 `enable_wechat_refresh = true` 并重启 MCP 连接后，提供 `refresh_wechat`。它复用 `~/.config/wechat-mac-export/profile.json` 的 repository、live_source、key_file 和 work_root，不从工具参数接收密钥或可执行路径；导出器必须已安装，已有密钥必须可用。它只调用现有导出器，不重新登录、操作微信界面或调用模型。
+
+- 默认按指定会话刷新：`refresh_wechat(chat="准确群名", chat_type="group")`，也接受已导入的代号或 ID。
+- 本人明确要求全部刷新时用 `refresh_wechat(all_chats=true)`，包含私聊和群聊，不同时传 chat。
+- 默认只刷新消息；需要图片时加 `include_images=true`，只导出本地图片，不联网补图。
+
+流程固定为快照、密钥验证、导出和增量导入；任一步失败即停止。导出保存在 work_root 下新的私有目录，锁防止重复并发，子进程合计最多运行约 180 秒。返回实际范围、导出会话数、新增/重复消息数和最新消息时间，不返回密钥或聊天正文；最新时间取决于本机已经同步的数据。导入保留已有代号、关系和分组，重复刷新不重复插入消息。它更新 MCP 使用的本地索引，**不覆盖已整理的原始知识目录**；原始知识目录仍按 wechat-mac-export 的 prepare/apply 维护。普通查询不会自动刷新或写文件。
+
+### 读取已导入的群聊
 
 先用 wechat-mac-export 的 `export --group "群名或群 ID"` 导出群聊，再用 `zhiyin import_wechat --source <导出目录>` 增量导入。群消息只存本机索引，不进入私聊回复样本和关系分析。
 

@@ -12,6 +12,8 @@ dependencies = [
     "jieba>=0.42.1,<1",
     "rank-bm25>=0.2.2,<1",
     "tomlkit>=0.13,<1",
+    "pycryptodome>=3.20,<4",
+    "zstandard>=0.22,<1",
 ]
 
 [dependency-groups]
@@ -30,6 +32,7 @@ line-length = 100
 [project.scripts]
 zhiyin-mcp = "zhiyin.server:main"
 zhiyin = "zhiyin.cli:main"
+wechat-mac-export = "wechat_mac_export.cli:main"
 chat-twin = "zhiyin.cli:legacy_main"
 chat-twin-mcp = "zhiyin.server:legacy_main"
 
@@ -38,7 +41,7 @@ requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["zhiyin"]
+packages = ["zhiyin", "wechat_mac_export"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "prompts" = "zhiyin/resources/prompts"
