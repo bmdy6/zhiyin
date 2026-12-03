@@ -2,6 +2,25 @@
 
 知音把本机微信记录提供给 Agent：查统计、翻原文、找历史回复，再由 Agent 分析和起草。默认 MCP 工具只读、离线，不调用模型 API；原文是否交给当前 Agent 由你决定。[需求与验收](https://github.com/bmdy6/zhiyin/issues/6)
 
+## 先导出微信记录
+
+还没有 `导出清单.json` 和各会话的 `chat.jsonl` 时，先使用随仓保留的 [微信导出工具](wechat-export/README.md)。它是独立的 Python 包，保留 `wechat-mac-export` CLI 和 [Agent 技能](wechat-export/skills/wechat-mac-export/SKILL.md)。
+
+```bash
+# 在 zhiyin 仓库根目录；使用独立环境，避免改变知音的锁文件。
+python3 -m venv wechat-export/.venv
+wechat-export/.venv/bin/python -m pip install ./wechat-export
+wechat-export/.venv/bin/wechat-mac-export --help
+```
+
+按导出工具 README 使用本人的数据库副本和已有授权密钥，依次运行 `snapshot`、`verify`、`export`。密钥与输出放在仓库外的私有目录。已有完整导出可以直接进入下方导入步骤。
+
+```bash
+uv run --locked --offline zhiyin import_wechat --source /path/to/private/export
+```
+
+单独安装技能：`npx skills add bmdy6/zhiyin --skill wechat-mac-export`。单独安装后，将本机 profile 的 `repository` 指向克隆项目里的 `wechat-export/`。更新已有知识目录继续使用技能中的 prepare/apply 流程。
+
 ## 安装与导入
 
 **第 0 步：导出微信记录。** 默认查询只读取已导入的本地索引。本仓库已内置原 `wechat-mac-export` 的离线导出命令（`.venv/bin/wechat-mac-export`）与 Agent 技能（[skills/wechat-mac-export](skills/wechat-mac-export/SKILL.md)），可在提供已有授权主密钥的前提下离线校验并导出 macOS 微信 4.2.0 副本；导出结果可直接交给 `import_wechat --source` 或通过知识库增量更新脚本维护。用别的工具导出时，按 [导出格式](docs/导出格式.md) 准备文件。已有本机导出配置时，也可显式开启下述 MCP 刷新工具。
