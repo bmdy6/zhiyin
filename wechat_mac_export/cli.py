@@ -70,7 +70,7 @@ def _verify_sources(root: Path, key: bytes, selected: list[Path]) -> None:
             raise DatabaseError(f'{rel.name}：{exc}') from exc
 
 
-def _export(root: Path, key: bytes, selected: list[Path], owner: str | None, folder: str, output: Path, *, include_groups=False, group_selectors=(), account_dir=None, kvcomm_dir=None, chat=None, since=None, until=None, download_images=False, cdn_cache=None, cdn_client_version=0xf264210c) -> dict:
+def _export(root: Path, key: bytes, selected: list[Path], owner: str | None, folder: str, output: Path, *, include_groups=False, group_selectors=(), account_dir=None, kvcomm_dir=None, chat=None, since=None, images_since=None, until=None, download_images=False, cdn_cache=None, cdn_client_version=0xf264210c) -> dict:
     if output.is_relative_to(root) or root.is_relative_to(output):
         raise ValueError('导出目录和快照必须独立')
     with TemporaryDirectory(dir=output.parent, prefix='.export-') as directory:
@@ -117,7 +117,13 @@ def _export(root: Path, key: bytes, selected: list[Path], owner: str | None, fol
                 from .cdn import download_image, load_credentials
                 credentials = load_credentials(cdn_cache or CONTAINER / 'Data/Documents/app_data/net/cdncomm/cdninfo_new.cache', cdn_client_version)
                 remote_fetch = lambda source: download_image(source, credentials)
-            image_stats = export_images(stage, chats, account_dir, keys, remote_fetch=remote_fetch)
+            media_chats = chats
+            if images_since is not None:
+                media_chats = {
+                    cid: (label, [row for row in rows if row['timestamp'] >= images_since])
+                    for cid, (label, rows) in chats.items()
+                }
+            image_stats = export_images(stage, media_chats, account_dir, keys, remote_fetch=remote_fetch)
         result = write_export(stage, chats, unresolved)
         if image_stats:
             with (stage / '统计.md').open('a', encoding='utf-8') as stream:
@@ -147,6 +153,7 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument('--account-dir', type=Path, help='导出图片：配套 xwechat_files/<账号> 目录，只读')
             command.add_argument('--kvcomm-dir', type=Path, help='图片密钥派生所用 kvcomm 目录，默认当前微信容器')
             command.add_argument('--chat', help='只导出准确会话名或 ID（群聊仍须 --include-groups 或 --group）')
+            command.add_argument('--images-since', type=int, help='只处理指定 Unix 秒及之后的图片，保留文字及行号')
             command.add_argument('--since', type=int, help='包含边界的起始 Unix 秒')
             command.add_argument('--until', type=int, help='包含边界的结束 Unix 秒')
             command.add_argument('--download-images', action='store_true', help='联网从微信CDN补取本机缺少的完整图片；需要 --account-dir')
@@ -181,7 +188,7 @@ def _run(args) -> dict:
         return {'verified_databases': len(selected)}
     if args.since is not None and args.until is not None and args.since > args.until:
         raise ValueError('起始时间不能晚于结束时间')
-    return _export(root, key, selected, args.self_id, metadata.get('account_folder', ''), _new_output(args.output), include_groups=args.include_groups, group_selectors=tuple(args.group), account_dir=args.account_dir.expanduser().resolve(strict=True) if args.account_dir else None, kvcomm_dir=args.kvcomm_dir, chat=args.chat, since=args.since, until=args.until, download_images=args.download_images, cdn_cache=args.cdn_cache, cdn_client_version=args.cdn_client_version)
+    return _export(root, key, selected, args.self_id, metadata.get('account_folder', ''), _new_output(args.output), include_groups=args.include_groups, group_selectors=tuple(args.group), account_dir=args.account_dir.expanduser().resolve(strict=True) if args.account_dir else None, kvcomm_dir=args.kvcomm_dir, chat=args.chat, since=args.since, images_since=args.images_since, until=args.until, download_images=args.download_images, cdn_cache=args.cdn_cache, cdn_client_version=args.cdn_client_version)
 
 
 def main(argv: list[str] | None = None) -> int:

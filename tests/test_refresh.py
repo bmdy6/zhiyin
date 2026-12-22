@@ -119,3 +119,17 @@ def test_mcp_returns_structured_refresh_result(tmp_path, monkeypatch):
     )
     result = asyncio.run(server.call_tool("refresh_wechat", {"chat": "合成甲"}))
     assert isinstance(result, tuple) and result[1] == {"status": "ok"}
+
+
+def test_recent_images_keep_full_message_history(tmp_path, monkeypatch):
+    from zhiyin.refresh import refresh_wechat
+
+    profile, calls = setup_refresh(tmp_path, monkeypatch)
+    store = WeChatStore(tmp_path / "state")
+    result = refresh_wechat(store, chat="合成甲", profile_path=profile,
+                            include_images=True, images_since=100)
+    assert result["status"] == "ok"
+    assert calls[-1][-2:] == ["--images-since", "100"]
+    assert "--since" not in calls[-1]
+    with pytest.raises(ValueError):
+        refresh_wechat(store, chat="合成甲", images_since=100, profile_path=profile)

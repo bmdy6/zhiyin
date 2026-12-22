@@ -187,11 +187,13 @@ def create_server(
             chat_type: Literal["private", "group"] = "private",
             all_chats: bool = False,
             include_images: bool = False,
+            images_since: Annotated[int | None, Field(ge=0)] = None,
         ) -> dict[str, object]:
             """按本人要求刷新最新微信：快照→密钥校验→导出→增量导入。
 
             传唯一群名/联系人名/已有代号/ID；群聊设 chat_type=group。
             只有本人要求全部刷新才传 all_chats=true，此时不传 chat，包含私聊与群聊。
+            回复最新消息缺图时用 include_images=true 和 images_since=首张所需图片的 Unix 秒（含），仅限制图片。
             include_images=true 同时导出本地图片。仅使用本机既有导出配置与授权密钥，
             不操作微信界面、不联网、不调用模型。写快照与本地索引，普通查询仍只读。
             """
@@ -202,6 +204,7 @@ def create_server(
                 chat_type=chat_type,
                 all_chats=all_chats,
                 include_images=include_images,
+                images_since=images_since,
             )
 
     register_context_tools(server, context)

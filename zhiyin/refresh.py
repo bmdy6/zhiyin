@@ -54,6 +54,7 @@ def refresh_wechat(
     chat_type: str = "private",
     all_chats: bool = False,
     include_images: bool = False,
+    images_since: int | None = None,
     profile_path: Path = PROFILE,
 ) -> dict:
     """Snapshot, authenticate, export and incrementally import only explicit scope."""
@@ -61,6 +62,8 @@ def refresh_wechat(
         raise ValueError("指定一个会话，或显式设置 all_chats=true；两者不可同时使用")
     if chat_type not in {"private", "group"}:
         raise ValueError("chat_type 须为 private 或 group")
+    if images_since is not None and (not include_images or images_since < 0):
+        raise ValueError("images_since 需要开启图片并提供非负 Unix 秒")
     scope = "all" if all_chats else "selected"
     stage = "configuration"
     try:
@@ -134,6 +137,8 @@ def refresh_wechat(
                 args += ["--group" if chat_type == "group" else "--chat", selected]
             if include_images:
                 args += ["--account-dir", source.parent]
+                if images_since is not None:
+                    args += ["--images-since", str(images_since)]
             exported = run(stage, *args)
             export_stats = json.loads(exported.stdout)
             stage = "import"
@@ -161,6 +166,7 @@ def refresh_wechat(
                 "excluded_contacts": stats["excluded_contacts"],
                 "latest_message_time": latest,
                 "refreshed_at": datetime.now(UTC).isoformat(),
+                "images_since": images_since,
                 "images_requested": include_images,
                 "images": {
                     key: export_stats[key]
