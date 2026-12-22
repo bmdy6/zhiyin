@@ -204,6 +204,9 @@ def create_server(
                 include_images=include_images,
             )
 
+        from zhiyin.chat_document import register_document
+
+        register_document(server, context)
     register_context_tools(server, context)
     if not enable_public_samples:
         server.remove_tool("search_samples")
