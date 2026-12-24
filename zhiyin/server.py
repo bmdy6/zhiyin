@@ -207,7 +207,9 @@ def create_server(
         from zhiyin.chat_document import register_document
 
         register_document(server, context)
-    register_context_tools(server, context)
+    register_context_tools(
+        server, context, conversational_style=config.get("conversational_style") is True
+    )
     if not enable_public_samples:
         server.remove_tool("search_samples")
         server.remove_tool("list_stages")
