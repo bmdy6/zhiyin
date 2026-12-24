@@ -207,6 +207,10 @@ def create_server(
         from zhiyin.chat_document import register_document
 
         register_document(server, context)
+    if config.get("enable_writing_style") is True:
+        from zhiyin.writing_style import register_writing_style
+
+        register_writing_style(server, store)
     register_context_tools(
         server, context, conversational_style=config.get("conversational_style") is True
     )
