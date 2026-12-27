@@ -42,10 +42,76 @@ def test_both_channels(lines, expected):
 
 
 def test_precedence_and_catalog():
-    assert len({k for k, _, _ in cases()}) == len(cases()) == 41
+    assert len({k for k, _, _ in cases()}) == len(cases()) == 113
     assert plan(["别联系我"], stage="topic_shift")["interaction_signal"] == "stop"
     assert plan(["笑死了"], step="check_target")["interaction_signal"] == "verify"
     assert plan(["笑死了"], step="check_media")["case_ids"] == []
     assert plan(["笑死了"], "同事")["humor"] == "off"
     assert plan(["猫在监工哈哈"])["case_ids"] == ["L04", "H01"]
     assert "评委" not in str(plan(["猫在监工哈哈"]))
+
+
+def test_humor_cards_and_reciprocal_context():
+    from zhiyin.reply_timing import optional_flirt
+    from zhiyin.resources import resource
+
+    for line in resource("profiles/reply_cases.md").splitlines():
+        if not line.startswith(("|U", "|R")):
+            continue
+        key, _, text, _, example = line.strip("|").split("|")
+        lines = ["我:今天很开心", "对方:" + text]
+        msgs = [{"sender": "me", "text": "今天很开心"}, {"sender": "them", "text": text}]
+        for data in [{"target_clues": {"conversation": lines}}, {"messages": msgs}]:
+            p = plan(lines, "朋友")
+            result = {"reply_plan": p, "relationship": "朋友", **data}
+            assert optional_flirt(result, False)["reply_plan"]["flirt"] == "off"
+            if key.startswith("U"):
+                assert key in p["case_ids"], text
+            else:
+                assert key not in p["case_ids"]
+                optional_flirt(result, True)
+                assert p["flirt"] == "optional" and key in p["case_ids"], text
+            assert len(p["case_ids"]) <= 2 and example not in str(p)
+
+
+@pytest.mark.parametrize(
+    "lines,rel",
+    [
+        (["我想你了", "但我们还是只做朋友"], "朋友"),
+        (["我想你了"], "同事"),
+        (["睡了吗"], "朋友"),
+        (["哈哈"], "朋友"),
+        (["我想你了"], "家人"),
+        (["我想你了"], "其他"),
+        (["你真会说话"], "朋友"),
+        (["她说我想你了"], "朋友"),
+        (["我想你了才怪"], "朋友"),
+        (["我想你了", "我:好"], "朋友"),
+        (["我想你了", "好难过"], "朋友"),
+        (["别再撩我", "我:嗯", "刚想找你"], "朋友"),
+        (["跟你聊天没意思"], "朋友"),
+        (["不想见你"], "朋友"),
+        (["想见你？别误会"], "朋友"),
+    ],
+)
+def test_no_escalation(lines, rel):
+    from zhiyin.reply_timing import optional_flirt
+
+    result = {
+        "relationship": rel,
+        "reply_plan": plan(lines, rel),
+        "target_clues": {"conversation": lines},
+    }
+    assert optional_flirt(result, True)["reply_plan"]["flirt"] == "off"
+
+
+def test_explicit_preference():
+    from zhiyin.reply_timing import optional_flirt
+
+    result = {
+        "relationship": "朋友",
+        "reply_plan": plan(["我想你了"]),
+        "target_clues": {"conversation": ["我想你了"]},
+        "reply_preferences": [{"trait": "暧昧", "action": "尽量避免"}],
+    }
+    assert optional_flirt(result, True)["reply_plan"]["flirt"] == "off"

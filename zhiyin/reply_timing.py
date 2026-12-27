@@ -36,6 +36,7 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
                 action += " 关系不明或工作场合只对事，不调侃对方。"
         return {
             "interaction_signal": signal,
+            "flirt": "off",
             "humor": "optional" if playful else "off",
             "strategy": action,
             "case_ids": [key for key, _ in refs],
@@ -66,6 +67,10 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
         "别再联系|别联系|不要再联系|别烦我|不要打扰|别打扰|不想聊|不要联系|别再找|不想再聊|拒绝聊天|别再发|别找我"
     ):
         return choose("stop", "尊重拒绝，停止联系，不生成追发话术。", "boundary")
+    if has(
+        "只做朋友|只是朋友|就做朋友|只想做朋友|别撩|不要撩|不想暧昧|别暧昧|没感觉|不合适|不喜欢你|别这样"
+    ):
+        return choose("boundary", "尊重关系边界，不调侃也不升级关系。")
     if has("别开玩笑|别闹|别贫|认真点|说正经|笑我|别拿.*开玩笑|不好笑|不要开玩笑"):
         return choose("repair", "停止玩笑，认真回应，必要时简短道歉。", "repair")
     if has("别逗我|别再开|我认真的|别这样|我生气了|你又迟到了[。！!]*$"):
@@ -92,6 +97,10 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
         return choose(
             "boundary", "先核实需求，说明边界，不替本人承诺。", "gift" if has("礼物") else "money"
         )
+    if has(
+        "心情不好|不舒服|不高兴|不想说|不想理|别再|害怕|出事了|别笑|着急|很急|救命啊|失眠|吵架|伤心|分手|不想见|不想你|不想我"
+    ):
+        return choose("serious", "先理解对方当下的需要，不把负面情绪当玩笑。")
     if has("睡了吗|睡没|还没睡|还醒着|睡了没"):
         return choose("question", "按真实状态回答，不催睡。", "night" if has("怎么") else "sleep")
     if (
@@ -111,6 +120,25 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
         )
     if has("记性|记忆力") and has("哈哈|过目不忘"):
         return choose("playful", "接住夸张设定。", "memory", True)
+    if stage != "topic_shift" and has(
+        "哈哈|笑死|笑喷|😂|🤣|你猜|嘴真甜|嘴巴真甜|嘴太甜|梦见你|梦到你|真自恋|刚想找你|心有灵犀"
+    ):
+        hits = matching(body, "U")
+        if hits:
+            decision = choose("playful", "先回应实际问题，确认对方在玩笑再接梗。", playful=True)
+            if decision["humor"] == "optional":
+                decision["case_ids"] = [k for k, _ in hits]
+                decision["techniques"] = [t for _, t in hits]
+            return decision
+    if has("白羊座|不讲假话|在干嘛|我想你了"):
+        hits = matching(body, "U")
+        if hits:
+            decision = choose(
+                "question" if has("在干嘛") else "detail_share", "先自然回应，不主动升级关系。"
+            )
+            decision["case_ids"] = [k for k, _ in hits]
+            decision["techniques"] = [t for _, t in hits]
+            return decision
     if has("笑死|太搞笑|笑疯|笑喷|趣事|监工|成精了|哈哈.*猫|猫.*哈哈|😂.+😂"):
         return choose(
             "playful",
@@ -167,3 +195,66 @@ def wechat_plan(messages, relationship, step):
         relationship,
         step=step,
     )
+
+
+def matching(body, kind):
+    hits = []
+    for key, terms, tip in cases():
+        if key.startswith(kind):
+            size = max((len(term) for term in terms.split("、") if term in body), default=0)
+            if size:
+                hits.append((size, key, tip))
+    hits.sort(key=lambda hit: -hit[0])
+    return [(key, tip) for _, key, tip in hits[:2]]
+
+
+def optional_flirt(result, mutual):
+    """Only an explicit agent assessment of reciprocal interest enables a second style."""
+    decision = result.get("reply_plan", {})
+    if (
+        not mutual
+        or result.get("relationship") != "朋友"
+        or decision.get("interaction_signal")
+        not in {"detail_share", "question", "playful", "praise"}
+    ):
+        return result
+    if any(
+        p.get("trait") == "暧昧" and p.get("action") == "尽量避免"
+        for p in result.get("reply_preferences", [])
+    ):
+        return result
+    messages = result.get("messages", [])
+    if messages:
+        if any("member" in m for m in messages) or messages[-1]["sender"] != "them":
+            return result
+        lines = [m["text"] for m in messages]
+    else:
+        lines = result.get("target_clues", {}).get("conversation", [])
+    lines = [
+        str(result.get("goal") or ""),
+        str(result.get("profile") or ""),
+        *[m["text"] for m in result.get("previous_session", [])],
+        *lines,
+    ]
+    if not lines or re.search(
+        "只.{0,3}朋友|普通朋友|朋友而已|不撩|避免暧昧|不要调情|不调情|不升级|做朋友|不暧昧|别撩|不要撩|不想|别再|没感觉|不喜欢|别这样|不合适|开玩笑而已|说着玩|别误会|别当真|拒绝|不方便|别联系|不太想|别开玩笑|不要暧昧",
+        "\n".join(lines),
+    ):
+        return result
+    last = THEM.sub("", lines[-1].strip()).strip()
+    if re.search(
+        "他说|她说|朋友说|台词|截图|转发|[“”「」：:]|如果|假如|其实不|才不|(?<!有)没有想|没想|不敢|做梦都|想你了才怪",
+        last,
+    ):
+        return result
+    hits = matching(last, "R")
+    if not hits:
+        return result
+    key, tip = hits[0]
+    decision["flirt"] = "optional"
+    decision["case_ids"] = decision["case_ids"][:1] + [key]
+    decision["techniques"] = decision["techniques"][:1] + [tip]
+    decision["strategy"] += " 先给自然版，确认双方接得住才另给一句轻暧昧；不替本人表白、不施压。"
+    if "reply_signals" in result:
+        result["reply_signals"].update(decision)
+    return result
