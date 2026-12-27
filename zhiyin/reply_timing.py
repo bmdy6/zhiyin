@@ -13,7 +13,7 @@ THEM = re.compile(r"^(?:对方|她|他|them)\s*[:：]", re.IGNORECASE)
 def cases():
     rows = []
     for line in resource("profiles/reply_cases.md").splitlines():
-        if re.match(r"^\|[A-Z]\d{2}\|", line):
+        if re.match(r"^\|(?:[A-Z]\d{2}|T\d{4})\|", line):
             key, scene, _, technique, _ = line.strip("|").split("|")
             rows.append((key, scene, technique))
     return tuple(rows)
@@ -198,7 +198,8 @@ def _album(text, reciprocal=False):
         for term in terms.split("、"):
             if term in text:
                 matches.append((len(term), kind, key, tip))
-    return max(matches, default=None)
+    priority = {"收尾": 5, "澄清": 4, "共情": 3, "认真": 2}
+    return max(matches, key=lambda m: (m[2] == "T0811", priority.get(m[1], 1), m[0]), default=None)
 
 
 def plan(conversation, relationship="其他", stage="reply", step=None):
@@ -221,13 +222,27 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
             break
         incoming.append(THEM.sub("", line.strip()))
     text = "\n".join(reversed(incoming))
-    if not text or re.search("不是不聊了|没有感冒|不用加班|没发烧|没压力|不是没空", text):
+    if not text:
+        return result
+    if re.search(
+        "别再撩|不要再撩|不许叫我|别叫我|不准叫我|别再叫|别喊我|不想跟你聊|不要叫我|不想和你聊",
+        text,
+    ):
+        result.update(
+            interaction_signal="boundary",
+            humor="off",
+            strategy="尊重明确边界，停止调侃和亲昵称呼。",
+            case_ids=[],
+            techniques=[],
+        )
+        return result
+    if re.search("不是不聊了|没有感冒|不用加班|没发烧|没压力|不是没空", text):
         return result
     hit = _album(text)
     if not hit:
         return result
     _, kind, key, tip = hit
-    if signal == "busy_or_pause" and kind != "收尾":
+    if signal == "busy_or_pause" and kind != "收尾" and key != "T0811":
         return result
     if signal == "empathy" and kind not in ("共情", "收尾"):
         return result
@@ -243,6 +258,8 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
     mode = {"共情": "empathy", "收尾": "busy_or_pause", "澄清": "repair", "认真": "respond"}.get(
         kind, "playful"
     )
+    if key == "T0801":
+        mode = "praise"
     result.update(
         interaction_signal=mode,
         humor="optional" if mode == "playful" else "off",
@@ -301,13 +318,18 @@ def optional_flirt(result, mutual):
         *lines,
     ]
     if not lines or re.search(
-        "只.{0,3}朋友|普通朋友|朋友而已|不撩|避免暧昧|不要调情|不调情|不升级|做朋友|不暧昧|别撩|不要撩|不想|别再|没感觉|不喜欢|别这样|不合适|开玩笑而已|说着玩|别误会|别当真|拒绝|不方便|别联系|不太想|别开玩笑|不要暧昧",
+        "别叫我|别喊我|不许叫我|不要叫我|不准叫我|不考虑恋爱|不愿意|心领了|别说了|婉拒|别再撩|不处对象|只.{0,3}朋友|普通朋友|朋友而已|不撩|避免暧昧|不要调情|不调情|不升级|做朋友|不暧昧|别撩|不要撩|不想|别再|没感觉|不喜欢|别这样|不合适|开玩笑而已|说着玩|别误会|别当真|拒绝|不方便|别联系|不太想|别开玩笑|不要暧昧",
         "\n".join(lines),
     ):
         return result
     last = THEM.sub("", lines[-1].strip()).strip()
     if re.search(
         "他说|她说|朋友说|台词|截图|转发|[“”「」：:]|如果|假如|其实不|才不|(?<!有)没有想|没想|不敢|做梦都|想你了才怪",
+        last,
+    ):
+        return result
+    if re.search(
+        "不可以|不可能|开玩笑的|不想|别叫|不准|不要|禁止|别把|反感|讨厌|别误会|不感兴趣|别追|没兴趣",
         last,
     ):
         return result
