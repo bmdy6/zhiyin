@@ -460,3 +460,21 @@ def test_profile_duplicate_labels_and_path_components_are_isolated(context_store
     with store.connect(write=True) as db:
         db.execute("UPDATE contacts SET code='../outside' WHERE id='synthetic-1'")
     assert "profile" not in ctx.contact_brief("synthetic-1")
+
+
+def test_reply_timing_tools(context_store):
+    import asyncio
+    import json
+
+    from zhiyin.server import create_server
+
+    ctx, store = context_store
+    assert "reply_plan" in ctx.reply_context("C1", "合成甲今天很难过")
+    server = create_server(store=store)
+
+    async def check():
+        result = await server.call_tool("social_reply_context", {"conversation": ["对方:我好累"]})
+        blocks = result[0] if isinstance(result, tuple) else result
+        assert json.loads(blocks[0].text)["reply_plan"]["interaction_signal"] == "empathy"
+
+    asyncio.run(check())

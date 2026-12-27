@@ -513,6 +513,22 @@ class ChatContext:
         starts = [i for i, r in enumerate(brief["messages"]) if r["segment_start"]]
         if starts:
             brief["messages"] = brief["messages"][starts[-1] :]
+        from zhiyin.reply_timing import wechat_plan
+
+        messages = brief["messages"]
+        step = None
+        if not messages or messages[-1]["sender"] not in ("me", "them"):
+            step = "uncertain"
+        elif messages[-1]["sender"] == "them":
+            texts = []
+            for row in reversed(messages):
+                if row["sender"] != "them":
+                    break
+                texts.append(row["text"])
+            if "[非文本消息]" in texts:
+                step = "check_media"
+            elif message.strip() not in [*texts, "\n".join(reversed(texts))]:
+                step = "check_target"
         history = self.search_my_replies(message, chat, 5, reveal_names)
         path = self.store._path("我的问题.md")
         problems = path.read_text(encoding="utf-8")[:16000] if path.exists() else PROBLEMS
@@ -520,6 +536,7 @@ class ChatContext:
             profile = self.profile(db, contacts[0], redactor, reveal_names) if contacts else ""
             return {
                 **brief,
+                "reply_plan": wechat_plan(messages, brief.get("relationship"), step),
                 **({"profile": profile} if profile else {}),
                 "summary": "本地历史记录；分组不代表关系判断",
                 "historical_replies": history,
