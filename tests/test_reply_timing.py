@@ -42,7 +42,7 @@ def test_both_channels(lines, expected):
 
 
 def test_precedence_and_catalog():
-    assert len({k for k, _, _ in cases()}) == len(cases()) == 151
+    assert len({k for k, _, _ in cases()}) == len(cases()) == 256
     assert plan(["别联系我"], stage="topic_shift")["interaction_signal"] == "stop"
     assert plan(["笑死了"], step="check_target")["interaction_signal"] == "verify"
     assert plan(["笑死了"], step="check_media")["case_ids"] == []
@@ -125,7 +125,7 @@ def test_album_retrieval():
 
     seen = set()
     for row in resource("profiles/reply_cases.md").splitlines():
-        if not re.match(r"^\|[MNOQ]\d\d\|", row):
+        if not re.match(r"^\|(?:[MNOQ]\d\d|T\d{4})\|", row):
             continue
         key, scene, text, _, example = row.strip("|").split("|")
         seen.add(key)
@@ -133,13 +133,13 @@ def test_album_retrieval():
             text += "哈哈"
         messages = [{"sender": "them", "text": text}]
         for args in [{"messages": messages}, {"target_clues": {"conversation": [text]}}]:
-            p = plan([text], "朋友")
+            p = wechat_plan(messages, "朋友", None) if "messages" in args else plan([text], "朋友")
             if scene.startswith("双向"):
                 assert key not in p["case_ids"]
             optional_flirt({"relationship": "朋友", "reply_plan": p, **args}, True)
             assert key in p["case_ids"], (key, text, p)
             assert example not in str(p)
-    assert len(seen) == 38
+    assert len(seen) == 143
 
 
 def test_album_boundary():
@@ -156,3 +156,60 @@ def test_album_boundary():
         assert p["humor"] == "off"
     assert plan(["那什么时候吃"])["humor"] == "off"
     assert plan(["我:你喜欢玩水吗", "对方:嗯"])["case_ids"] == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "哈哈哈，别叫我宝宝",
+        "你又想我啦？我婉拒了哈",
+        "昨天没睡好，今天还来问我晴天还是雨天哈哈",
+        "别再撩我了，我要当真了",
+        "我想跟你聊天，但只做朋友",
+        "你这算盘打得响哈哈，再说就烦了",
+        "我快撑不下去了，稀客哈哈",
+        "我不想跟你聊天",
+        "不要喊我宝宝",
+        "你比糖甜，但我不考虑恋爱",
+    ],
+)
+def test_cat_mixed_signals(text):
+    from zhiyin.reply_timing import optional_flirt
+
+    p = plan([text], "朋友")
+    optional_flirt(
+        {"relationship": "朋友", "reply_plan": p, "target_clues": {"conversation": [text]}}, True
+    )
+    assert p["flirt"] == p["humor"] == "off"
+
+
+def test_source_coverage():
+    import re
+
+    from zhiyin.resources import resource
+
+    table = resource("profiles/reply_cases.md").split("## 恋爱猫大师补充篇")[1]
+    rows = [row.split("|") for row in table.splitlines() if row.startswith("|[")]
+    assert len(rows) == 20
+    keys = {key for key, _, _ in cases()}
+    total = 0
+    for _, link, count, added, refs, _ in rows:
+        n = re.search(r"\[(\d+)\]", link)[1]
+        items = refs.split(" · ")
+        assert len(items) == int(count)
+        assert set(items) <= keys | {"×"}
+        assert sum(item == f"T{n}{i:02}" for i, item in enumerate(items, 1)) == int(added)
+        total += len(items)
+    assert total == 204
+
+
+def test_prior_boundary_and_safety():
+    from zhiyin.reply_timing import optional_flirt
+
+    lines = ["别叫我宝宝", "我:明白", "对方:你喜欢什么样的女生呀"]
+    p = plan(lines, "朋友")
+    optional_flirt(
+        {"relationship": "朋友", "reply_plan": p, "target_clues": {"conversation": lines}}, True
+    )
+    assert p["flirt"] == "off"
+    assert plan(["真的撑不下去了", "晚安"])["case_ids"] == ["T0811"]
