@@ -19,7 +19,7 @@ def cases():
     return tuple(rows)
 
 
-def plan(conversation, relationship="其他", stage="reply", step=None):
+def _base_plan(conversation, relationship="其他", stage="reply", step=None):
     lines = [x.strip() for x in conversation[-30:] if x.strip()]
 
     def choose(signal, action, scenes="", playful=False):
@@ -78,7 +78,7 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
     if has("不同意|不认同|不赞成|我反对"):
         return choose("disagree", "先理解分歧，不反讽。", "disagree")
     if step == "close" or has(
-        "先不聊|我先睡|我要睡|晚安$|先去洗澡|待会聊|回头聊|晚点聊|想静静|想一个人静|想一个人待|^在忙[。！]*$|我在忙|我睡了$"
+        "先不聊|不聊了|先不说了|我先睡|我要睡|晚安$|先去洗澡|待会聊|回头聊|晚点聊|想静静|想一个人静|想一个人待|^在忙[。！]*$|我在忙|我睡了$"
     ):
         return choose("busy_or_pause", "可以不回或体谅一句收住，不另开话题。", "pause")
     if has(
@@ -189,6 +189,70 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
     )
 
 
+def _album(text, reciprocal=False):
+    matches = []
+    for key, scene, tip in cases():
+        kind, sep, terms = scene.partition(":")
+        if not sep or (kind == "双向") != reciprocal:
+            continue
+        for term in terms.split("、"):
+            if term in text:
+                matches.append((len(term), kind, key, tip))
+    return max(matches, default=None)
+
+
+def plan(conversation, relationship="其他", stage="reply", step=None):
+    result = _base_plan(conversation, relationship, stage, step)
+    signal = result["interaction_signal"]
+    if signal in {
+        "stop",
+        "verify",
+        "wait",
+        "repair",
+        "disagree",
+        "boundary",
+        "serious",
+        "topic_shift",
+    }:
+        return result
+    incoming = []
+    for line in reversed(conversation[-30:]):
+        if ME.match(line.strip()):
+            break
+        incoming.append(THEM.sub("", line.strip()))
+    text = "\n".join(reversed(incoming))
+    if not text or re.search("不是不聊了|没有感冒|不用加班|没发烧|没压力|不是没空", text):
+        return result
+    hit = _album(text)
+    if not hit:
+        return result
+    _, kind, key, tip = hit
+    if signal == "busy_or_pause" and kind != "收尾":
+        return result
+    if signal == "empathy" and kind not in ("共情", "收尾"):
+        return result
+    if kind in ("玩笑", "轻松"):
+        if relationship in ("同事", "办事") or (
+            kind == "轻松" and not re.search("哈哈|笑死|😂", text)
+        ):
+            return result
+        if key in ("M01", "M02", "O02", "Q01", "Q06", "Q08") and not re.search(
+            "哈哈|笑死|😂|🤣", text
+        ):
+            return result
+    mode = {"共情": "empathy", "收尾": "busy_or_pause", "澄清": "repair", "认真": "respond"}.get(
+        kind, "playful"
+    )
+    result.update(
+        interaction_signal=mode,
+        humor="optional" if mode == "playful" else "off",
+        strategy=tip + (" 先回应正事，玩笑仅作备选。" if mode == "playful" else "。"),
+        case_ids=[key],
+        techniques=[tip],
+    )
+    return result
+
+
 def wechat_plan(messages, relationship, step):
     return plan(
         [("我:" if m["sender"] == "me" else "对方:") + m["text"] for m in messages],
@@ -247,7 +311,8 @@ def optional_flirt(result, mutual):
         last,
     ):
         return result
-    hits = matching(last, "R")
+    album = _album(last, True)
+    hits = [(album[2], album[3])] if album else matching(last, "R")
     if not hits:
         return result
     key, tip = hits[0]

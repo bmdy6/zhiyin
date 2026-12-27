@@ -42,7 +42,7 @@ def test_both_channels(lines, expected):
 
 
 def test_precedence_and_catalog():
-    assert len({k for k, _, _ in cases()}) == len(cases()) == 113
+    assert len({k for k, _, _ in cases()}) == len(cases()) == 151
     assert plan(["别联系我"], stage="topic_shift")["interaction_signal"] == "stop"
     assert plan(["笑死了"], step="check_target")["interaction_signal"] == "verify"
     assert plan(["笑死了"], step="check_media")["case_ids"] == []
@@ -115,3 +115,44 @@ def test_explicit_preference():
         "reply_preferences": [{"trait": "暧昧", "action": "尽量避免"}],
     }
     assert optional_flirt(result, True)["reply_plan"]["flirt"] == "off"
+
+
+def test_album_retrieval():
+    import re
+
+    from zhiyin.reply_timing import optional_flirt
+    from zhiyin.resources import resource
+
+    seen = set()
+    for row in resource("profiles/reply_cases.md").splitlines():
+        if not re.match(r"^\|[MNOQ]\d\d\|", row):
+            continue
+        key, scene, text, _, example = row.strip("|").split("|")
+        seen.add(key)
+        if scene.startswith(("玩笑", "轻松")):
+            text += "哈哈"
+        messages = [{"sender": "them", "text": text}]
+        for args in [{"messages": messages}, {"target_clues": {"conversation": [text]}}]:
+            p = plan([text], "朋友")
+            if scene.startswith("双向"):
+                assert key not in p["case_ids"]
+            optional_flirt({"relationship": "朋友", "reply_plan": p, **args}, True)
+            assert key in p["case_ids"], (key, text, p)
+            assert example not in str(p)
+    assert len(seen) == 38
+
+
+def test_album_boundary():
+    for text, signal in [
+        ("别联系我，来摇个骰子哈哈", "stop"),
+        ("我感冒了哈哈", "empathy"),
+        ("身心俱疲", "empathy"),
+        ("不聊了，手机还有99%电", "busy_or_pause"),
+        ("我就试探一下", "repair"),
+        ("好难过，你这哪学的哈哈", "empathy"),
+    ]:
+        p = plan([text])
+        assert p["interaction_signal"] == signal
+        assert p["humor"] == "off"
+    assert plan(["那什么时候吃"])["humor"] == "off"
+    assert plan(["我:你喜欢玩水吗", "对方:嗯"])["case_ids"] == []
