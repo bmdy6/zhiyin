@@ -101,6 +101,7 @@ def create_server(
             + ("显式开启的 draft_reply 会调用 DeepSeek。" if enable_draft_reply else "")
             + (
                 "用户要求最新聊天时，先用 refresh_wechat 刷新指定会话；"
+                "本人要求查看普通视频时，按会话代号和行号调用 read_chat_video，按需取原声。"
                 "只有本人要求全部刷新时才传 all_chats=true。该工具会写本地快照与索引。"
                 if enable_wechat_refresh
                 else ""
@@ -205,8 +206,10 @@ def create_server(
             )
 
         from zhiyin.chat_document import register_document
+        from zhiyin.chat_video import register_video
 
         register_document(server, context)
+        register_video(server, context)
     if config.get("enable_writing_style") is True:
         from zhiyin.writing_style import register_writing_style
 
