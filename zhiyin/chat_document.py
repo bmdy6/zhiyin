@@ -60,7 +60,11 @@ def pdf_data(account, month, name, size, digest):
     return data
 
 
-def card_at(source, key_path, cid, stamp):
+def message_xml(cid, stamp, kind, server_id=None):
+    """Look up a single message in the configured account, never by a user-supplied path."""
+    profile = json.loads(PROFILE.read_text())
+    source = Path(profile["live_source"]).expanduser()
+    key_path = Path(profile["key_file"]).expanduser()
     table = "Msg_" + hashlib.md5(cid.encode(), usedforsecurity=False).hexdigest()
     found = []
     with TemporaryDirectory(prefix="zhiyin-card-") as tmp:
@@ -78,8 +82,8 @@ def card_at(source, key_path, cid, stamp):
                 ).fetchone():
                     continue
                 for (raw,) in db.execute(
-                    f'SELECT message_content FROM "{table}" WHERE create_time=? AND (local_type & 65535)=49 LIMIT 2',
-                    (stamp,),
+                    f'SELECT message_content FROM "{table}" WHERE create_time=? AND (local_type & 65535)=? AND (? IS NULL OR server_id=?) LIMIT 2',
+                    (stamp, kind, server_id, server_id),
                 ):
                     found.append(raw)
             plain.unlink()
@@ -88,8 +92,9 @@ def card_at(source, key_path, cid, stamp):
     xml = _text(found[0])
     if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
         raise ValueError
-    root = ElementTree.fromstring(xml)
-    return root if root.tag == "appmsg" else root.find("appmsg")
+    if cid.endswith("@chatroom") and not xml.lstrip().startswith("<"):
+        xml = xml.partition(":\n")[2]
+    return source.parent, ElementTree.fromstring(xml)
 
 
 def extract(data, page, count):
@@ -139,9 +144,8 @@ def read_document(context, chat, line, page, count):
         if len(rows) != 1 or rows[0]["type"] != 49:
             return {"status": "not_unique_card"}
         stamp = rows[0]["time"]
-    profile = json.loads(PROFILE.read_text())
-    source = Path(profile["live_source"]).expanduser()
-    app = card_at(source, Path(profile["key_file"]).expanduser(), cid, stamp)
+    account, root = message_xml(cid, stamp, 49)
+    app = root if root.tag == "appmsg" else root.find("appmsg")
     if app is None:
         return {"status": "not_found"}
     kind = app.findtext("type")
@@ -153,7 +157,7 @@ def read_document(context, chat, line, page, count):
     month = datetime.fromtimestamp(stamp, timezone(timedelta(hours=8))).strftime("%Y-%m")
     digest = app.findtext("md5") or app.findtext("appattach/filemd5") or ""
     data = pdf_data(
-        source.parent,
+        account,
         month,
         app.findtext("title", ""),
         int(app.findtext("appattach/totallen", "0")),

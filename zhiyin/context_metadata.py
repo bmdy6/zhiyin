@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS message_members (
     message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     sender_id TEXT, sender_name TEXT
 );
+CREATE TABLE IF NOT EXISTS video_sources (
+    message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    server INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS source_lines (
     message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     line INTEGER NOT NULL

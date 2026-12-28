@@ -269,6 +269,16 @@ def import_wechat(store: WeChatStore, source: Path = EXPORT) -> dict[str, int]:
                 "ON CONFLICT(id) DO NOTHING",
                 rows,
             ).rowcount
+            db.executemany(
+                "INSERT OR REPLACE INTO video_sources VALUES (?, ?)",
+                [
+                    (row[0], raw["server_id"])
+                    for row, raw in zip(rows, raw_rows, strict=True)
+                    if row[5] == 43
+                    and type(raw.get("server_id")) is int
+                    and 0 < raw["server_id"] < 2**63
+                ],
+            )
             if contact[3] == "群聊":
                 db.executemany(
                     "INSERT OR REPLACE INTO message_members VALUES (?, ?, ?)",
