@@ -56,19 +56,23 @@ def arrangements(rows: list) -> list[dict]:
     ]
 
 
-def read_brief(db, contact) -> dict:
+def read_brief(db, contact, rows=None) -> dict:
     contact_id = contact["id"]
     base = "FROM messages WHERE contact_id=? AND type NOT IN (10000,10002)"
     first, last, count = db.execute(
         "SELECT min(time), max(time), count(*) " + base, (contact_id,)
     ).fetchone()
-    recent = db.execute(
-        "SELECT * " + base + " ORDER BY time DESC, seq DESC, id DESC LIMIT 8", (contact_id,)
-    ).fetchall()
-    recent_text = db.execute(
-        "SELECT * " + base + " AND is_text ORDER BY time DESC, seq DESC, id DESC LIMIT 600",
-        (contact_id,),
-    ).fetchall()
+    if rows is not None:
+        recent = rows[-8:][::-1]
+        recent_text = [r for r in reversed(rows) if r["is_text"]]
+    else:
+        recent = db.execute(
+            "SELECT * " + base + " ORDER BY time DESC, seq DESC, id DESC LIMIT 8", (contact_id,)
+        ).fetchall()
+        recent_text = db.execute(
+            "SELECT * " + base + " AND is_text ORDER BY time DESC, seq DESC, id DESC LIMIT 600",
+            (contact_id,),
+        ).fetchall()
     first_time = local_time(first) if first is not None else None
     last_time = local_time(last) if last is not None else None
     duration_days = (

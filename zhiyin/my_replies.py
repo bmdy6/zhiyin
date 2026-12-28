@@ -126,7 +126,7 @@ class ReplySearch:
             self._load(db)
             return len(self.docs)
 
-    def search_readonly(self, db, message, matched=None, k=5, allowed=None):
+    def search_readonly(self, db, message, matched=None, k=5, allowed=None, *, recent_ids=None):
         """Use existing reply pairs without embeddings, model loading or cache writes."""
         if not message.strip() or len(message) > 10000 or not 1 <= k <= 50:
             raise ValueError("历史检索参数无效")
@@ -138,6 +138,10 @@ class ReplySearch:
         for raw in db.execute(LATEST_FIRST, (VECTOR_VERSION,)):
             row = dict(raw)
             if allowed is not None and row["contact_id"] not in allowed:
+                continue
+            if recent_ids is not None and (
+                row["prior_id"] not in recent_ids or row["id"] not in recent_ids
+            ):
                 continue
             # One result per prior incoming message, same as hybrid retrieval.
             if row["prior_id"] in seen:
