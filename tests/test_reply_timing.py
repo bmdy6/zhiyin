@@ -42,7 +42,7 @@ def test_both_channels(lines, expected):
 
 
 def test_precedence_and_catalog():
-    assert len({k for k, _, _ in cases()}) == len(cases()) == 256
+    assert len({k for k, _, _ in cases()}) == len(cases()) == 261
     assert plan(["别联系我"], stage="topic_shift")["interaction_signal"] == "stop"
     assert plan(["笑死了"], step="check_target")["interaction_signal"] == "verify"
     assert plan(["笑死了"], step="check_media")["case_ids"] == []
@@ -139,7 +139,7 @@ def test_album_retrieval():
             optional_flirt({"relationship": "朋友", "reply_plan": p, **args}, True)
             assert key in p["case_ids"], (key, text, p)
             assert example not in str(p)
-    assert len(seen) == 143
+    assert len(seen) == 148
 
 
 def test_album_boundary():
@@ -213,3 +213,29 @@ def test_prior_boundary_and_safety():
     )
     assert p["flirt"] == "off"
     assert plan(["真的撑不下去了", "晚安"])["case_ids"] == ["T0811"]
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("如果让你用四个字形容我，你会用什么？", "T2601"),
+        ("我们的发展是不是有点太快了？", "T2602"),
+        ("你对我滤镜会不会有点太重？", "T2603"),
+        ("你好像真的很会谈", "T2604"),
+        ("如果以后有更好的人出现怎么办？", "T2605"),
+    ],
+)
+def test_meng_album(text, key):
+    p = plan([text], "朋友")
+    assert p == wechat_plan([{"sender": "them", "text": text}], "朋友", None)
+    assert p["case_ids"] == [key]
+    assert p["humor"] == ("optional" if key == "T2601" else "off")
+    assert p["flirt"] == "off"
+
+
+def test_meng_riddle_limits():
+    text = "用四个字形容我"
+    assert "十月十日" in plan([text], "朋友")["strategy"]
+    assert "T2601" not in plan([text], "同事")["case_ids"]
+    assert "T2601" not in plan([text, "别开玩笑"], "朋友")["case_ids"]
+    assert plan([text, "我们是不是太快了"], "朋友")["case_ids"] == ["T2602"]
