@@ -189,6 +189,42 @@ def _base_plan(conversation, relationship="其他", stage="reply", step=None):
     )
 
 
+@lru_cache(maxsize=1)
+def shared_scenes():
+    """Ignore source summaries and cross-references when building the cue index."""
+    rows = []
+    for line in resource("profiles/pork_ribs.md").splitlines():
+        if line.startswith("|[Z"):
+            link, _, _, terms, tip = line.strip("|").split("|")
+            if not terms.startswith("="):
+                rows.extend((term, link[1:5], tip) for term in terms.split("、") if term)
+    return sorted(rows, key=lambda row: len(row[0]), reverse=True)
+
+
+def _supplement(result, last, relationship):
+    if relationship != "朋友" or result["interaction_signal"] not in {
+        "detail_share",
+        "question",
+        "praise",
+        "playful",
+        "empathy",
+    }:
+        return result
+    if re.search("转发|他说|她说|截图|别再|不要再|不愿意|别叫我|别喊我|别问|不想|算了", last):
+        return result
+    for term, key, tip in shared_scenes():
+        if key == "Z055" or term not in last:
+            continue
+        if result["interaction_signal"] == "empathy" and (
+            key not in {"Z014", "Z060"} or last.strip("啊哦呀。！!～~") != term
+        ):
+            return result
+        result["case_ids"] = [key] + result["case_ids"][:1]
+        result["techniques"] = [tip] + result["techniques"][:1]
+        break
+    return result
+
+
 def _album(text, reciprocal=False):
     matches = []
     for key, scene, tip in cases():
@@ -239,8 +275,24 @@ def plan(conversation, relationship="其他", stage="reply", step=None):
     if re.search("不是不聊了|没有感冒|不用加班|没发烧|没压力|不是没空", text):
         return result
     hit = _album(text)
-    if not hit:
+    if (not hit or hit[2] != "T0811") and re.search(r"(?m)^你(?:已经)?越界了", text):
+        result.update(
+            interaction_signal="boundary",
+            humor="off",
+            case_ids=[],
+            techniques=[],
+            strategy="立即停下，尊重对方指出的边界。",
+        )
+        if relationship == "朋友":
+            for term, key, tip in shared_scenes():
+                if key == "Z055" and incoming[0].startswith(term):
+                    result.update(case_ids=[key], techniques=[tip])
+                    break
         return result
+    if not hit:
+        if signal == "empathy" and len(incoming) > 1:
+            return result
+        return _supplement(result, incoming[0], relationship)
     _, kind, key, tip = hit
     if signal == "busy_or_pause" and kind != "收尾" and key != "T0811":
         return result
